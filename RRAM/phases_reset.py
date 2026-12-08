@@ -86,10 +86,10 @@ class EtapaReset(Etapa):
         self.paso.sin_percolacion(self.N)
 
     def actualizar_estado(self, ctx: ContextoPaso) -> np.ndarray:
-        # La recombinación indexa con las coordenadas de actual_state: recibe la temperatura sin columnas de electrodo
+        # La recombinación indexa con las coordenadas de actual_state: recibe la temperatura sin columnas de electrodo.
+        # Su tiempo es el reloj de cada ion (RelojesIones), no el t_ef común (que solo va a la columna de datos).
         return self.recombinacion.actualizar(
             self.actual_state, ctx.voltage, ctx.E_filas, self.termico.actual.interior, self.params, self.sim_ctes,
-            ctx.tiempo_efectivo,
         )
 
     def columnas_extra(self, ctx: ContextoPaso) -> tuple:

@@ -107,7 +107,7 @@ class ProcesoRecombinacion:
         """Avanza el reloj de los iones que ya existen (antes de generar: los nuevos empiezan en 0)."""
         self.relojes.actualizar(voltage, self.oxygen_state)
 
-    def actualizar(self, actual_state, voltage, E_filas, temperatura, params, sim_ctes, tiempo_efectivo: float):
+    def actualizar(self, actual_state, voltage, E_filas, temperatura, params, sim_ctes):
         """Genera, mueve y recombina. Devuelve el estado de vacantes; los iones quedan en `oxygen_state`."""
         actual_state, self.oxygen_state, self._campo_probabilidad = update_state_recombinate(
             voltage=voltage,
@@ -122,7 +122,6 @@ class ProcesoRecombinacion:
             relojes=self.relojes,
             filas_permitidas=self.filas_permitidas,
             max_oxigenos=self.max_oxigenos,
-            tiempo_efectivo=tiempo_efectivo,
             rng=self.rng,
         )
         return actual_state
@@ -244,7 +243,6 @@ def update_state_recombinate(
     relojes: RelojesIones,
     filas_permitidas: np.ndarray,
     max_oxigenos: int,
-    tiempo_efectivo: float | None = None,
     rng=None,
 ) -> tuple[np.ndarray, np.ndarray, Callable[[], np.ndarray]]:
     """
@@ -253,22 +251,23 @@ def update_state_recombinate(
     `filas_permitidas` (Ny,) son las filas de la interfaz donde se pueden generar
     oxígenos (banda de los filamentos, ver Recombination.filas_interfaz_filamento).
     `max_oxigenos` es el máximo de iones simultáneos (ver Recombination.resolver_limite_oxigenos).
-    `tiempo_efectivo` multiplica las tasas de recombinación (si no se pasa, vale `paso_temporal`);
-    el exponente exp(-dt·v/L) usa siempre `paso_temporal`.
-    `relojes` lleva el reloj propio de cada ion: el llamador ya lo ha avanzado este paso
-    (`relojes.actualizar`, antes de generar); aquí se mueve con él y, tras recombinar, se
-    borra el reloj de los iones desaparecidos (`relojes.limpiar`).
+    `relojes` lleva el reloj de igual voltaje de cada ion: el llamador ya lo ha avanzado este
+    paso (`relojes.actualizar`, antes de generar); aquí se mueve con el ion y, tras recombinar,
+    se borra el de los iones desaparecidos (`relojes.limpiar`).
     Devuelve (vacantes, oxígenos, campo_probabilidad):
-      - campo_probabilidad es una FUNCIÓN sin argumentos que devuelve el CAMPO de probabilidad de
-        recombinación de este paso en toda la matriz (misma forma que actual_state), con el mismo
-        tiempo, velocidad y temperatura que el sorteo real; solo se usa de verdad en las celdas con
-        ion y vacante. Se devuelve sin evaluar porque solo se necesita al guardar el estado (cada
-        `pasos_guardar_estado`) y evaluarlo en todos los pasos cuesta exponenciales sobre toda la
-        matriz. Se evalúa con `evaluar_campo_probabilidad`.
+      - campo_probabilidad es una FUNCIÓN sin argumentos que devuelve la matriz de probabilidad
+        de recombinación de este paso (saturada a 1, misma forma que actual_state): t = reloj·dt
+        de cada ion tras moverse (el mismo tiempo en la tasa y en el realce g) y la temperatura
+        de cada celda. Vale 0 en las celdas sin ion y en las de un ion recién llegado o recién
+        creado (reloj a 0). En las celdas con ion y vacante coincide con la probabilidad del
+        sorteo. Se devuelve sin evaluar porque solo se necesita al guardar el estado (cada
+        `pasos_guardar_estado`) y evaluarla en todos los pasos cuesta exponenciales sobre toda
+        la matriz. Se evalúa con `evaluar_campo_probabilidad`.
 
     1. Generación de iones oxígenos por voltaje (solo en `filas_permitidas`).
-    2. Movimiento de iones.
-    3. Recombinación.
+    2. Movimiento de iones (con su reloj).
+    3. Recombinación: sorteo con P evaluada solo donde coinciden ion y vacante.
+    4. Campo de probabilidad diferido (para guardarlo).
     """
 
     # 1. Se generan oxígenos según el voltaje. Los umbrales se recorren de mayor a menor |V|
@@ -280,7 +279,7 @@ def update_state_recombinate(
             oxygen_state = Recombination.generate_oxygen(oxygen_state, max_oxigenos_paso, filas_candidatas, cupo, rng)
             break  # Solo usar el umbral más alto superado
 
-    # 2. Movemos los ionesx
+    # 2. Movemos los iones (con su reloj)
     oxygen_state, velocidad = Recombination.move_oxygen_ions(
         reloj_iones=relojes.reloj,
         oxygen_state=oxygen_state,
@@ -298,40 +297,36 @@ def update_state_recombinate(
 
     # print(f"Velocidad de los iones oxígeno en este paso: {velocidad:.4e} m/s")
 
-    # 3.Recombinación de iones con vacantes. t_ef solo multiplica la tasa (ν·t); el exponente
-    # exp(-dt·v/L) usa siempre el dt del paso (ver Recombination.Prob_Recombination).
-    tiempo_tasa = params.paso_temporal if tiempo_efectivo is None else tiempo_efectivo
-    actual_state_update, oxygen_state_update = Recombination.Recombine_opt(
-        vacancy_state=actual_state,
-        oxygen_state=oxygen_state,
-        tiempo_tasa=tiempo_tasa,
-        paso_temporal=params.paso_temporal,
-        velocidad=velocidad,
-        temperatura=temperatura,
+    # 3. Recombinación de iones con vacantes: t = reloj·dt de cada ion (tras moverse).
+    constantes_prob = dict(
         vibration_frequency=sim_ctes.vibration_frequency,
         recom_enchancement_factor=sim_ctes.recom_enchancement_factor,
         recombination_energy=sim_ctes.recombination_energy,
-        long_decaimiento_concentracion=sim_ctes.long_decaimiento_concentracion,
-        rng=rng,
+        realce_max=sim_ctes.realce_max_recombinacion,
+        tau_c=sim_ctes.tau_c_recombinacion,
     )
-    relojes.limpiar(oxygen_state_update)  # iones recombinados: su reloj a 0
+    actual_state_update, oxygen_state_update = Recombination.Recombine_opt(
+        vacancy_state=actual_state,
+        oxygen_state=oxygen_state,
+        reloj=relojes.reloj,
+        paso_temporal=params.paso_temporal,
+        temperatura=temperatura,
+        rng=rng,
+        **constantes_prob,
+    )
 
     # 4. Campo de probabilidad de recombinación (para guardarlo, como la matriz de generación).
     # Se devuelve diferido: captura los valores de ESTE paso y solo se calcula si alguien lo pide.
+    # El reloj se copia ANTES de `limpiar` (y del paso siguiente, que lo modifican in place): así
+    # el campo guardado es el mismo con el que se ha sorteado, incluidas las celdas recombinadas.
+    reloj_paso = relojes.reloj.copy()
+    relojes.limpiar(oxygen_state_update)  # iones recombinados: su reloj a 0
     forma = actual_state.shape
+    paso_temporal = params.paso_temporal
 
     def campo_probabilidad() -> np.ndarray:
         prob = np.minimum(
-            Recombination.Prob_Recombination(
-                tiempo_tasa=tiempo_tasa,
-                paso_temporal=params.paso_temporal,
-                velocidad=velocidad,
-                temp=temperatura,
-                vibration_frequency=sim_ctes.vibration_frequency,
-                recom_enchancement_factor=sim_ctes.recom_enchancement_factor,
-                recombination_energy=sim_ctes.recombination_energy,
-                long_decaimiento_concentracion=sim_ctes.long_decaimiento_concentracion,
-            ),
+            Recombination.Prob_Recombination(tiempo_tasa=reloj_paso * paso_temporal, temp=temperatura, **constantes_prob),
             1.0,
         )
         return np.broadcast_to(prob, forma).copy()

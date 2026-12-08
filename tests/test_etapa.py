@@ -64,7 +64,8 @@ def test_firmas_de_las_funciones_de_fase():
 
 PARAMS = SimpleNamespace(paso_temporal=1e-3, atom_size=0.25e-9)
 CTES = SimpleNamespace(vibration_frequency=1e13, generation_energy=1.04, cte_red=0.25e-9, gamma=10.0, gamma_drift=10.0, E_m=0.6,
-                       recom_enchancement_factor=3e3, recombination_energy=1.27, long_decaimiento_concentracion=1e-9)
+                       recom_enchancement_factor=3e3, recombination_energy=1.27,
+                       realce_max_recombinacion=1.5, tau_c_recombinacion=4e-4)
 
 
 def test_generacion_respeta_el_cupo_y_deja_de_sortear():
@@ -89,7 +90,7 @@ def test_recombinacion_guarda_su_estado():
     np.random.seed(1)
     for _ in range(40):
         r.empezar_paso(-0.5)
-        estado = r.actualizar(estado, -0.5, np.full(6, 1e8), 500.0, PARAMS, CTES, tiempo_efectivo=1e-3)
+        estado = r.actualizar(estado, -0.5, np.full(6, 1e8), 500.0, PARAMS, CTES)
         assert r.oxygen_state.sum() <= 3, "nunca más iones que el máximo"
         assert np.all(r.relojes.reloj[r.oxygen_state == 0] == 0), "sin ion, reloj a 0"
     assert r.oxygen_state.sum() > 0 and r.probabilidad().shape == estado.shape

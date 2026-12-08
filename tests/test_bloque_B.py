@@ -44,32 +44,38 @@ def test_simple_electric_field_sin_njit_mismo_valor():
 
 
 def test_campo_probabilidad_recombinacion_diferido_igual_al_directo():
-    params = SimpleNamespace(paso_temporal=1e-3, atom_size=0.25e-9, device_size_x=10e-9)
+    params = SimpleNamespace(paso_temporal=1e-6, atom_size=0.25e-9, device_size_x=10e-9)
     ctes = SimpleNamespace(
         vibration_frequency=1e13, gamma_drift=10.0, E_m=0.6, cte_red=0.25e-9, recom_enchancement_factor=3e3,
-        recombination_energy=1.27, long_decaimiento_concentracion=1e-9,
+        recombination_energy=1.27, realce_max_recombinacion=1.5, tau_c_recombinacion=4e-4,
     )
     estado = np.zeros((6, 5), dtype=np.int64)
     estado[2, :] = 1
     oxigeno = np.zeros((6, 5), dtype=np.int8)
+    oxigeno[2, 1:4] = 1  # iones sobre vacantes con distinto reloj (< 481 pasos: no se mueven)
+    reloj = np.zeros((6, 5), dtype=np.int32)
+    reloj[2, 1:4] = (50, 200, 400)
     temperatura = np.full((6, 5), 500.0)
-    relojes = RelojesIones(np.zeros((6, 5), dtype=np.int32))
+    relojes = RelojesIones(reloj)
     np.random.seed(1)
     _, _, campo = procesos_estocasticos.update_state_recombinate(
         voltage=-0.5, E_field_filas=np.full(6, 1e8), oxygen_config={0.3: 1}, sim_ctes=ctes, params=params,
         actual_state=estado, oxygen_state=oxigeno, temperatura=temperatura, velocity_thresholds={0.3: 3e-7},
-        relojes=relojes, filas_permitidas=np.ones(6, dtype=bool), max_oxigenos=10, tiempo_efectivo=2e-3,
+        relojes=relojes, filas_permitidas=np.ones(6, dtype=bool), max_oxigenos=10,
     )
     assert callable(campo), "debe devolverse sin evaluar"
+    # El reloj cambia después (limpiar, paso siguiente): el campo debe ser el del sorteo de este paso
+    relojes.reloj.fill(0)
     esperado = np.minimum(
         Recombination.Prob_Recombination(
-            tiempo_tasa=2e-3, paso_temporal=1e-3, velocidad=3e-7, temp=temperatura, vibration_frequency=1e13,
-            recom_enchancement_factor=3e3, recombination_energy=1.27, long_decaimiento_concentracion=1e-9,
+            tiempo_tasa=reloj * 1e-6, temp=temperatura, vibration_frequency=1e13,
+            recom_enchancement_factor=3e3, recombination_energy=1.27, realce_max=1.5, tau_c=4e-4,
         ),
         1.0,
     )
     obtenido = procesos_estocasticos.evaluar_campo_probabilidad(campo)
     assert obtenido.shape == estado.shape and np.array_equal(obtenido, esperado)
+    assert np.all(obtenido[reloj == 0] == 0) and np.all(obtenido[2, 1:4] > 0), "P = 0 sin reloj, > 0 con reloj"
     assert np.array_equal(campo(), obtenido), "evaluarlo dos veces da lo mismo"
 
 

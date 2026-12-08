@@ -26,7 +26,10 @@ MATERIAL_DEFAULTS = {
     "pb_metal_insul_set": 0.0026,
     "pb_metal_insul_reset": 0.0307,
     "recom_enchancement_factor": 3e3,
-    "long_decaimiento_concentracion": 1e-9,
+    "long_decaimiento_concentracion": 1e-9,  # sin uso desde el realce g(t); se conserva en la configuración
+    # Realce por permanencia en la recombinación: g(t) = 1 + (G - 1)·t/(t + τ_c), t = reloj de igual voltaje·dt.
+    "realce_max_recombinacion": 1.5,  # G: realce máximo (g → G para t >> τ_c)
+    "tau_c_recombinacion": 4e-4,  # τ_c [s]: con t = τ_c el realce va por la mitad
     # sigma(T) = sigma_0 / (1 + alpha_T * (T - T_0)).
     "sigma_0": 4.5e8,
     "alpha_T": 2e-3,
@@ -76,14 +79,14 @@ THERMAL_DEFAULTS = {
     # Amortiguación de caídas bruscas de T (ver amortiguacion.amortiguar_enfriamiento):
     # donde T cae más que 'umbral_caida_temperatura' [K] respecto al paso anterior,
     # T = T_0 + (T_prev - T_0) * exp(-k * paso_temporal). k = 0 la desactiva.
-    "k_amortiguacion_termica": 1,  # [1/s]
-    "umbral_caida_temperatura": 1,  # [K], > 0
+    "k_amortiguacion_termica": 1000,  # [1/s]
+    "umbral_caida_temperatura": 0.001,  # [K], > 0
     # Perfil de temperatura de los electrodos (ver amortiguacion.actualizar_temperatura_electrodo):
     # columna adyacente sin amortiguar en las filas centro ± grosor de cada filamento y
     # init_temp en el resto; las celdas que caen más que 'umbral_caida_electrodo' [K] se
     # enfrían con exp(-k * paso_temporal). k = 0 lo desactiva (electrodo fijo).
-    "k_electrodo_enfriamiento": 2,  # [1/s]
-    "umbral_caida_electrodo": 0.1,  # [K], > 0
+    "k_electrodo_enfriamiento": 2000,  # [1/s]
+    "umbral_caida_electrodo": 0.001,  # [K], > 0
 }
 
 
@@ -109,7 +112,7 @@ SIMULATION_DEFAULTS = {
 SET_RESET_DEFAULTS = {
     "ocupacion_max_pp_set": 0.99,
     # 0.0 → SP_set no genera vacantes. Subirlo (p. ej. 0.45) hace que SP_set siga generando hasta esa ocupación.
-    "ocupacion_max_sp_set": 0.0,
+    "ocupacion_max_sp_set": 0.45,
     # Cada cuántos pasos se guarda el estado intermedio (matrices) en las cuatro etapas.
     "pasos_guardar_estado": 10,
     "factor_vecinos_pp_set": 1.0,
