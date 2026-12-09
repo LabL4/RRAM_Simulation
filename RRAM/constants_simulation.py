@@ -101,6 +101,9 @@ class SimulationConstants:
     divisor_gamma_1_filamento: float = 1.0
     divisor_gamma_2_filamentos: float = 1.5
     divisor_gamma_n_filamentos: float = 1.2
+    # Δt de la probabilidad de generación del SET (PP_set y SP_set):
+    # True (defecto) → tiempo efectivo acumulado t_ef = n·dt (AcumuladorTiempo); False → paso_temporal fijo.
+    generacion_t_acumulado: bool = True
 
     def __post_init__(self):
         from .Generation import NEIGHBOR_MODES
@@ -108,6 +111,8 @@ class SimulationConstants:
         for clave in ("neighbor_mode_pp_set", "neighbor_mode_sp_set"):
             if getattr(self, clave) not in NEIGHBOR_MODES:
                 raise ValueError(f"{clave} debe ser uno de {NEIGHBOR_MODES}, recibido {getattr(self, clave)!r}")
+        if not isinstance(self.generacion_t_acumulado, bool):
+            raise ValueError(f"generacion_t_acumulado debe ser True o False, recibido {self.generacion_t_acumulado!r}")
         for clave in ("umbral_caida_temperatura", "umbral_caida_electrodo"):
             if not getattr(self, clave) > 0:
                 raise ValueError(f"{clave} debe ser > 0, recibido {getattr(self, clave)!r}")
@@ -174,7 +179,14 @@ class SimulationConstants:
                             if non_list_types:
                                 expected_type = non_list_types[0]
 
-                        if expected_type == int:
+                        if expected_type == bool:
+                            if value_stripped.lower() in ("true", "1", "1.0"):
+                                parsed_data[key] = True
+                            elif value_stripped.lower() in ("false", "0", "0.0"):
+                                parsed_data[key] = False
+                            else:
+                                raise ValueError(f"{key} debe ser True o False, recibido {value!r}")
+                        elif expected_type == int:
                             parsed_data[key] = int(float(value))
                         elif expected_type == float:
                             parsed_data[key] = float(value)

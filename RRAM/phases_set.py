@@ -65,7 +65,8 @@ class EtapaSet(Etapa):
     def actualizar_estado(self, ctx: ContextoPaso) -> np.ndarray:
         estado, self.paso.probabilidad_generacion = self.generacion.actualizar(
             self.actual_state, ctx.total_vacantes, self.params, self.sim_ctes, ctx.E_filas,
-            self.termico.actual.interior, ctx.k, ctx.tiempo_efectivo,
+            self.termico.actual.interior, ctx.k,
+            ctx.tiempo_efectivo if self.sim_ctes.generacion_t_acumulado else None,  # None → paso_temporal fijo
         )
         return estado
 

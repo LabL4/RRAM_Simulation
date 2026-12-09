@@ -22,6 +22,12 @@ logs/
 *.tex
 evitar_*
 Ajuste_*
+# Scripts del ajuste versionados; sus datos (lotes, historial, juegos) no
+!Ajuste_set/
+!Ajuste_set/objetivo_set_*.npz
+Ajuste_set/lotes/
+Ajuste_set/historial.csv
+Ajuste_set/juegos_*.json
 Results_*
 Obtener_*
 .DS_Store

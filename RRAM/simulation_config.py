@@ -32,7 +32,7 @@ MATERIAL_DEFAULTS = {
     "tau_c_recombinacion": 4e-4,  # τ_c [s]: con t = τ_c el realce va por la mitad
     # sigma(T) = sigma_0 / (1 + alpha_T * (T - T_0)).
     "sigma_0": 4.5e8,
-    "alpha_T": 2e-3,
+    "alpha_T": 1.1e-3,
     # Espesor Delta z de la rama eléctrica/resistencia (R = rho/delta_z_r), independiente de atom_size (paso de red en el plano) y del Delta z del solver térmico. Por defecto igual a atom_size para reproducir exactamente el comportamiento histórico.
     "delta_z_r": 0.25e-9,
     "num_filamentos": 1,
@@ -50,7 +50,7 @@ MATERIAL_DEFAULTS = {
 # ============================================================================
 PHYSICAL_CONSTANTS = {
     "vibration_frequency": 1e13,
-    "gamma": 10.0,
+    "gamma": 3.0,
     "gamma_drift": 10.0,
     "E_m": 0.6,
 }
@@ -68,9 +68,9 @@ ELECTRICAL_DEFAULTS = {
 # ============================================================================
 THERMAL_DEFAULTS = {
     "init_temp": 300.0,
-    "r_termica_no_percola": 8000,  # 10000.0,
-    "conductividad_termica_dielectrico": 2.3,
-    "conductividad_termica_CF": 15.0,
+    "r_termica_no_percola": 50000,
+    "conductividad_termica_dielectrico": 0.49,
+    "conductividad_termica_CF": 5.0,
     "conductividad_termica_aislante": 0.000001,
     "conductividad_termica_electrodo": 5.0,
     "Temperatura_electrodo": 300,
@@ -138,6 +138,8 @@ SET_RESET_DEFAULTS = {
     "divisor_gamma_1_filamento": 1.0,
     "divisor_gamma_2_filamentos": 1.5,
     "divisor_gamma_n_filamentos": 1.2,
+    # Δt de la probabilidad de generación del SET. True: tiempo efectivo acumulado (t_ef = n·dt mientras V no cambia; ver acumulador_tiempo). False: dt fijo en cada paso.
+    "generacion_t_acumulado": True,
 }
 
 DEFAULT_PARAMS = {
