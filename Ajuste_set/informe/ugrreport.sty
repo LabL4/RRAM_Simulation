@@ -1,0 +1,147 @@
+% =============================================================================
+%  ugrreport.sty -- estilo de informe extenso (article, A4) de la Universidad de Granada
+%  Misma paleta, tipografía y logos que ugrbeamer.sty. Estructura tomada de los
+%  reports extensos de RRAM_Simulation/Archivos tex (cajas de hallazgo/nota,
+%  tablas con | y \hline, código Python con listings).
+%
+%  Uso:   \documentclass[11pt,a4paper]{article}
+%         \usepackage{ugrreport}
+%  Datos de portada:
+%         \title{...}  \ugrsubtitulo{...}  \author{...}  \ugrinstitucion{...}  \date{...}
+%         \ugrtitulocorto{...}   (cabecera de las páginas interiores)
+%  Comandos:
+%         \ugrportada                      portada a página completa (fondo blanco + logo negro, poca tinta)
+%         \ugrresumen{texto}               bloque de resumen tras la portada
+%         \pos{x} \con{x} \HL{x}           azul (a favor), naranja (en contra), verde (clave)
+%         \py{código}                      código Python en línea
+%         \archivo{ruta}                   ruta de archivo en mecanografiada, partible por "_"
+%  Cajas (tcolorbox, título obligatorio):
+%         hallazgo    resultado principal (rojo UGR)
+%         limitacion  límite o problema (naranja)
+%         nota        aclaración de método (azul)
+%         clave       idea clave o dato a recordar (verde)
+%         pregunta    decisión pendiente del lector (gris)
+%  Compila con pdfLaTeX (latexmk); la portada usa eso-pic (dos pasadas).
+% =============================================================================
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{ugrreport}[2026/12/08 Estilo de informe extenso UGR]
+
+% ---------- Tipografía (compatible con pdfLaTeX) -----------------------------
+\RequirePackage[T1]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage[sfdefault]{roboto}
+\RequirePackage[spanish,es-tabla,es-noshorthands]{babel}
+\spanishplainpercent  % el espacio antes de \% se escribe a mano (\,\%)
+\RequirePackage{microtype}
+\setlength{\emergencystretch}{2em}
+
+% ---------- Paquetes ---------------------------------------------------------
+\RequirePackage{amsmath,amssymb}
+\RequirePackage[a4paper,top=2.6cm,bottom=2.4cm,left=2.3cm,right=2.3cm,headheight=28pt,headsep=0.6cm]{geometry}
+\RequirePackage{xcolor}
+\RequirePackage{graphicx}
+\RequirePackage{float}
+\RequirePackage{array,tabularx,longtable,multirow}
+\RequirePackage{pdflscape}
+\RequirePackage{siunitx}
+\RequirePackage{enumitem}
+\RequirePackage{fancyhdr}
+\RequirePackage{titlesec}
+\RequirePackage[skins,breakable]{tcolorbox}
+\RequirePackage{listings}
+\RequirePackage{tikz}
+\usetikzlibrary{calc,arrows.meta,positioning}
+\RequirePackage{eso-pic}
+\RequirePackage[font=small,labelfont={bf,color=ugrred},labelsep=period]{caption}
+\RequirePackage{hyperref}
+\sisetup{per-mode=symbol,mode=text}
+\graphicspath{{img/}{figuras/}{../}}
+
+% ---------- Paleta corporativa UGR (igual que ugrbeamer.sty) -----------------
+\definecolor{ugrred}{HTML}{D62839}     % rojo UGR (títulos, acentos)
+\definecolor{ugrdark}{HTML}{3A3A3A}   % gris casi negro (texto, barras)
+\definecolor{ugrgrey}{HTML}{6D6E71}   % gris de texto secundario
+\definecolor{ugrslate}{HTML}{7F8591}  % gris pizarra (portada)
+\definecolor{ugrlight}{HTML}{F1F1F2}  % gris claro (fondo de cajas)
+\definecolor{positive}{HTML}{0173B2}  % azul: a favor / resultado correcto
+\definecolor{negative}{HTML}{C05A00}  % naranja oscuro: limitación
+\definecolor{emphasis}{HTML}{01775A}  % verde: hallazgo clave
+\newcommand{\pos}[1]{\textcolor{positive}{#1}}
+\newcommand{\con}[1]{\textcolor{negative}{#1}}
+\newcommand{\HL}[1]{\textcolor{emphasis}{#1}}
+\AtBeginDocument{\color{ugrdark}}
+
+\hypersetup{colorlinks=true,linkcolor=ugrred,citecolor=positive,urlcolor=positive}
+
+% ---------- Listas ------------------------------------------------------------
+\setlist[itemize]{label=\textcolor{ugrred}{\rule[0.18em]{0.42em}{0.42em}},leftmargin=1.4em,itemsep=0.25em,topsep=0.4em}
+\setlist[enumerate]{label=\textcolor{ugrred}{\bfseries\arabic*.},leftmargin=1.6em,itemsep=0.25em,topsep=0.4em}
+
+% ---------- Títulos de sección: barra gris + título rojo (como ugrbeamer) -----
+\titleformat{\section}{\normalfont\Large\bfseries\color{ugrred}}{\makebox[0pt][r]{\textcolor{ugrdark}{\rule[-0.15em]{0.22em}{1.05em}}\hspace{0.45em}}\thesection}{0.6em}{}[\vspace{0.15em}{\color{ugrslate!60}\titlerule[0.4pt]}]
+\titleformat{\subsection}{\normalfont\large\bfseries\color{ugrdark}}{\textcolor{ugrred}{\thesubsection}}{0.6em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries\color{ugrgrey}}{\textcolor{ugrred}{\thesubsubsection}}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.6em}{0.9em}
+\titlespacing*{\subsection}{0pt}{1.2em}{0.5em}
+\titlespacing*{\subsubsection}{0pt}{1.0em}{0.4em}
+\newcommand{\seccionnueva}{\clearpage}
+
+% ---------- Cabecera y pie ---------------------------------------------------
+\newcommand{\ugr@corto}{}
+\newcommand{\ugrtitulocorto}[1]{\renewcommand{\ugr@corto}{#1}}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\includegraphics[height=0.62cm]{logo_ugr_horizontal.png}}
+\fancyhead[R]{\small\bfseries\textcolor{ugrred}{\MakeUppercase{\ugr@corto}}}
+\fancyfoot[L]{{\color{ugrslate!60}\rule[0.25em]{0.88\textwidth}{0.4pt}}}
+\fancyfoot[R]{\tikz[baseline=(n.base)]\node[circle,fill=ugrred,text=white,inner sep=0pt,minimum size=0.6cm,font=\scriptsize\bfseries](n){\thepage};}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[R]{\tikz[baseline=(n.base)]\node[circle,fill=ugrred,text=white,inner sep=0pt,minimum size=0.6cm,font=\scriptsize\bfseries](n){\thepage};}}
+
+% ---------- Portada: fondo blanco (poca tinta) + logo negro a la izquierda ---
+\newcommand{\ugr@subtitulo}{}
+\newcommand{\ugrsubtitulo}[1]{\renewcommand{\ugr@subtitulo}{#1}}
+\newcommand{\ugr@institucion}{Universidad de Granada}
+\newcommand{\ugrinstitucion}[1]{\renewcommand{\ugr@institucion}{#1}}
+\newcommand{\ugrportada}{%
+  \begin{titlepage}
+    \AddToShipoutPictureBG*{%
+      \begin{tikzpicture}[remember picture,overlay]
+        \node at ($(current page.north west)+(0.5\paperwidth,-0.30\paperheight)$) {\includegraphics[width=0.48\paperwidth]{logo_ugr_negro.png}};
+        \fill[ugrred] ($(current page.west)+(0,-0.02\paperheight)$) rectangle ++(0.55\paperwidth,0.6cm);
+        \node[anchor=north west,text width=0.80\paperwidth,text=black,align=left] at ($(current page.west)+(0.10\paperwidth,-0.07\paperheight)$) {\hyphenpenalty=10000\exhyphenpenalty=10000{\fontsize{24}{29}\selectfont\bfseries\@title\par}\ifx\ugr@subtitulo\empty\else\vspace{0.8em}{\Large\ugr@subtitulo\par}\fi\vspace{2.2em}{\large\bfseries\@author\par}\vspace{0.3em}{\normalsize\ugr@institucion\par}\vspace{0.3em}{\normalsize\@date\par}};
+      \end{tikzpicture}}%
+    \null
+  \end{titlepage}
+  \setcounter{page}{1}}
+
+% ---------- Resumen destacado -------------------------------------------------
+\newcommand{\ugrresumen}[1]{\begin{tcolorbox}[enhanced,breakable,colback=ugrlight,colframe=ugrlight,borderline west={3pt}{0pt}{ugrred},sharp corners,left=10pt,right=8pt,top=6pt,bottom=6pt]{\bfseries\color{ugrred}RESUMEN\par\vspace{0.3em}}#1\end{tcolorbox}}
+
+% ---------- Cajas ------------------------------------------------------------
+\tcbset{ugrcaja/.style={enhanced,breakable,colback=ugrlight,sharp corners,boxrule=0pt,leftrule=3pt,fonttitle=\bfseries,coltitle=white,left=8pt,right=8pt,top=5pt,bottom=5pt,before skip=0.8em,after skip=0.8em}}
+\newtcolorbox{hallazgo}[2][]{ugrcaja,colframe=ugrred,title={#2},#1}
+\newtcolorbox{limitacion}[2][]{ugrcaja,colframe=negative,title={#2},#1}
+\newtcolorbox{nota}[2][]{ugrcaja,colframe=positive,title={#2},#1}
+\newtcolorbox{clave}[2][]{ugrcaja,colframe=emphasis,title={#2},#1}
+\newtcolorbox{pregunta}[2][]{ugrcaja,colframe=ugrgrey,title={#2},#1}
+
+% ---------- Tablas -----------------------------------------------------------
+% Columnas centradas o a la derecha con anchura fija: C{ancho}, R{ancho}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+
+% ---------- Rutas partibles tras "_" -----------------------------------------
+\newcommand{\archivo}[1]{\texttt{#1}}
+\DeclareRobustCommand{\_}{\textunderscore\linebreak[0]}
+
+% ---------- Código Python ----------------------------------------------------
+\definecolor{pyback}{HTML}{F7F7F8}
+\definecolor{pycomment}{HTML}{6D6E71}
+\lstdefinestyle{ugrpython}{language=Python,basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,tabsize=4,showstringspaces=false,upquote=true,breaklines=true,postbreak=\mbox{\textcolor{pycomment}{$\hookrightarrow$}\space},frame=leftline,framerule=2pt,rulecolor=\color{ugrred},backgroundcolor=\color{pyback},xleftmargin=1.2em,aboveskip=1em,belowskip=1em,captionpos=b,numbers=none,keywordstyle=\color{positive}\bfseries,stringstyle=\color{emphasis},commentstyle=\color{pycomment}\itshape,extendedchars=true,literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {Í}{{\'I}}1 {Ó}{{\'O}}1 {Ú}{{\'U}}1 {σ}{{$\sigma$}}1 {γ}{{$\gamma$}}1 {µ}{{$\mu$}}1 {·}{{$\cdot$}}1 {×}{{$\times$}}1 {≥}{{$\geq$}}1 {≤}{{$\leq$}}1 {→}{{$\rightarrow$}}1}
+\lstset{style=ugrpython}
+\newcommand{\py}[1]{\lstinline[style=ugrpython,basicstyle=\ttfamily\normalsize]{#1}}
+\renewcommand{\lstlistingname}{Código}
+
+\endinput

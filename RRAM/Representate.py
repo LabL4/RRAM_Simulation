@@ -13,7 +13,7 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import markers
-from matplotlib.colors import LinearSegmentedColormap, ListedColormap
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, LogNorm, Normalize
 from matplotlib.figure import Figure
 
 logger = logging.getLogger(__name__)
@@ -777,6 +777,190 @@ def plot_mapa_resistencias(
     plt.subplots_adjust(top=0.85)
     _guardar_en(fig, filename, dpi)
     plt.close(fig)
+
+
+# ---------------------------------------------------------------------------
+# Filamento, probabilidad y temperatura en la malla
+# ---------------------------------------------------------------------------
+# `dibujar_*` pinta en un eje ya creado (sirve para componer rejillas) y `Representate*` hace una
+# figura con ese panel y la guarda, como `RepresentateState`. Todas reciben las matrices completas tal
+# como se guardan en los estados intermedios; `filas_visibles` solo recorta la vista.
+
+#: Colores del estado con filamento: vacante suelta y vacante del filamento (backbone).
+COLOR_VACANTE = "#9ecae1"
+COLOR_FILAMENTO = "#08519c"
+#: Celdas ya ocupadas en el mapa de probabilidad (en ellas no se genera).
+COLOR_OCUPADA = "#bdbdbd"
+#: Opacidad del filamento (negro) superpuesto a los mapas de probabilidad y de temperatura.
+ALPHA_FILAMENTO_PROBABILIDAD = 0.55
+ALPHA_FILAMENTO_TEMPERATURA = 0.35
+
+
+def _extent_nm(forma: tuple, atom_size: float) -> tuple:
+    ancho, alto = _tamano_nm(forma, atom_size)
+    return (0, ancho, 0, alto)
+
+
+def _mascara_filamento(estado: np.ndarray, filamento: np.ndarray | None) -> np.ndarray:
+    """Vacantes que pertenecen al filamento. Sin filamento (None o array vacío), ninguna."""
+    ocupada = np.asarray(estado) >= 1
+    if filamento is None or np.shape(filamento) != ocupada.shape:
+        return np.zeros(ocupada.shape, dtype=bool)
+    return ocupada & (np.asarray(filamento) >= 1)
+
+
+def _capa(ax, mascara: np.ndarray, color, extent: tuple, zorder: float, alpha: float = 1.0) -> None:
+    """Pinta de un color las celdas de `mascara`; el resto queda transparente."""
+    if mascara.any():
+        ax.imshow(np.ma.masked_where(~mascara, np.ones(mascara.shape)), cmap=ListedColormap([color]), alpha=alpha,
+                  origin="lower", interpolation="nearest", extent=extent, zorder=zorder)
+
+
+def _marco_malla(ax, forma: tuple, atom_size: float, banda: tuple | None, filas_visibles: tuple | None) -> None:
+    """Electrodos, ejes en nm, límites de la banda (línea de puntos) y recorte vertical de la vista."""
+    size_x_nm, size_y_nm = _tamano_nm(forma, atom_size)
+    paso = atom_size * 1e9
+    _electrodos(ax, size_x_nm, size_y_nm)
+    _ejes_dispositivo(ax, size_x_nm, size_y_nm)
+    if banda is not None:
+        for borde in (banda[0], banda[1] + 1):
+            ax.axhline(borde * paso, color="black", linestyle=":", linewidth=1.2, zorder=4)
+    if filas_visibles is not None:
+        ax.set_ylim(filas_visibles[0] * paso, (filas_visibles[1] + 1) * paso)
+
+
+def mapa_temperatura_malla(temperatura, forma: tuple) -> np.ndarray:
+    """
+    Temperatura de cada celda de la malla, sin las columnas de electrodo.
+
+    Antes de percolar el simulador guarda una temperatura uniforme (un escalar); después, el mapa del
+    FVM, con una columna de electrodo a cada lado.
+    """
+    T = np.asarray(temperatura, dtype=float)
+    if T.size == 1:
+        return np.full(forma, float(T.ravel()[0]))
+    if T.shape == (forma[0], forma[1] + 2):
+        return T[:, 1:-1]
+    if T.shape == tuple(forma):
+        return T
+    raise ValueError(f"Temperatura de forma {T.shape}: no corresponde a una malla {tuple(forma)}")
+
+
+def dibujar_estado_filamento(ax, estado: np.ndarray, filamento: np.ndarray | None, atom_size: float = 0.25e-9,
+                             banda: tuple | None = None, filas_visibles: tuple | None = None):
+    """
+    Dibuja en `ax` el estado del dispositivo distinguiendo las vacantes del filamento de las sueltas.
+
+    Args:
+        estado: matriz 0/1 de vacantes (`actual_state`).
+        filamento: matriz 0/1 del filamento (`cf_clean_matrix`), o None si no hay.
+        banda: (fila_min, fila_max) de la banda del filamento, ambas incluidas; None no la marca.
+        filas_visibles: (fila_min, fila_max) que se muestran, ambas incluidas; None, todo el dispositivo.
+    """
+    config_ax_state(ax)
+    estado = np.asarray(estado)
+    im = ax.imshow(
+        (estado >= 1).astype(int) + _mascara_filamento(estado, filamento),
+        cmap=ListedColormap(["white", COLOR_VACANTE, COLOR_FILAMENTO]), vmin=0, vmax=2,
+        origin="lower", interpolation="nearest", extent=_extent_nm(estado.shape, atom_size), zorder=2,
+    )
+    _marco_malla(ax, estado.shape, atom_size, banda, filas_visibles)
+    return im
+
+
+def dibujar_probabilidad(ax, probabilidad: np.ndarray, estado: np.ndarray, filamento: np.ndarray | None = None, norm=None,
+                         atom_size: float = 0.25e-9, banda: tuple | None = None, filas_visibles: tuple | None = None):
+    """
+    Dibuja en `ax` la probabilidad de generación por paso, en escala logarítmica, con las celdas ya
+    ocupadas en gris y el filamento sombreado. Fuera de la banda la probabilidad es 0: queda en blanco.
+
+    `norm`: norma de color (para compartirla entre paneles); None → entre el mínimo y el máximo positivos.
+    El resto de argumentos, como en `dibujar_estado_filamento`. Devuelve la imagen, para la barra de color.
+    """
+    config_ax_state(ax)
+    estado = np.asarray(estado)
+    P = np.asarray(probabilidad, dtype=float)
+    if P.shape != estado.shape:            # cupo de vacantes lleno: no hubo sorteo y se guarda vacía
+        P = np.zeros(estado.shape)
+    extent = _extent_nm(estado.shape, atom_size)
+    if norm is None:
+        positivas = P[P > 0]
+        norm = LogNorm(positivas.min(), positivas.max()) if positivas.size else LogNorm(1e-10, 1)
+    _capa(ax, estado >= 1, COLOR_OCUPADA, extent, zorder=2)
+    im = ax.imshow(np.ma.masked_where(P <= 0, P), cmap="viridis", norm=norm, origin="lower", interpolation="nearest", extent=extent, zorder=3)
+    _capa(ax, _mascara_filamento(estado, filamento), "black", extent, zorder=3.5, alpha=ALPHA_FILAMENTO_PROBABILIDAD)
+    _marco_malla(ax, estado.shape, atom_size, banda, filas_visibles)
+    return im
+
+
+def dibujar_temperatura(ax, temperatura, estado: np.ndarray, filamento: np.ndarray | None = None, norm=None,
+                        atom_size: float = 0.25e-9, banda: tuple | None = None, filas_visibles: tuple | None = None):
+    """
+    Dibuja en `ax` la temperatura de la malla con el filamento sombreado.
+
+    `temperatura`: escalar (antes de percolar) o mapa del FVM, ver `mapa_temperatura_malla`.
+    `norm`: norma de color; None → entre el mínimo y el máximo del mapa.
+    El resto de argumentos, como en `dibujar_estado_filamento`. Devuelve la imagen, para la barra de color.
+    """
+    config_ax_state(ax)
+    estado = np.asarray(estado)
+    T = mapa_temperatura_malla(temperatura, estado.shape)
+    extent = _extent_nm(estado.shape, atom_size)
+    if norm is None:
+        norm = Normalize(T.min(), T.max())
+    im = ax.imshow(T, cmap="coolwarm", norm=norm, origin="lower", interpolation="nearest", extent=extent, zorder=2)
+    _capa(ax, _mascara_filamento(estado, filamento), "black", extent, zorder=3.5, alpha=ALPHA_FILAMENTO_TEMPERATURA)
+    _marco_malla(ax, estado.shape, atom_size, banda, filas_visibles)
+    return im
+
+
+def leyenda_estado_filamento() -> list:
+    """Entradas de leyenda de `dibujar_estado_filamento` (`handles=`)."""
+    return [
+        patches.Patch(facecolor=COLOR_VACANTE, edgecolor="gray", label="Vacancy"),
+        patches.Patch(facecolor=COLOR_FILAMENTO, edgecolor="gray", label="Filament"),
+    ]
+
+
+def texto_tiempo(tiempo: float) -> str:
+    """Instante de un estado en ms, para los títulos (`tiempo` en s)."""
+    return f"$t$ = {tiempo * 1e3:.2f} ms"
+
+
+def _figura_malla(dibujar, voltaje: float, filename: str | None, dpi: int, etiqueta_barra: str | None = None, tiempo: float | None = None) -> None:
+    """Figura de un panel: `dibujar(ax)` devuelve la imagen. Con `etiqueta_barra` añade la barra de color y con `tiempo` [s], el instante en el título."""
+    # Antes de crear la figura: los textos de los ejes toman `text.usetex` al crearse.
+    setup_paper_plt(plt, scaling=2)
+    fig, ax = plt.subplots(figsize=(12, 10))
+    im = dibujar(ax)
+    titulo = rf"$V_{{RRAM}}$ = {voltaje:.2f} V"
+    ax.set_title(titulo if tiempo is None else f"{titulo}, {texto_tiempo(tiempo)}", pad=20)
+    if etiqueta_barra is None:
+        ax.legend(handles=leyenda_estado_filamento(), loc="upper left", bbox_to_anchor=(1.02, 1))
+    else:
+        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04).set_label(etiqueta_barra)
+    _guardar_en(fig, filename, dpi)
+    plt.close(fig)
+
+
+def RepresentateEstadoFilamento(estado: np.ndarray, filamento: np.ndarray | None, voltaje: float, filename: str | None,
+                                atom_size: float = 0.25e-9, banda: tuple | None = None, filas_visibles: tuple | None = None, dpi: int = 300, tiempo: float | None = None) -> None:
+    """Figura de `dibujar_estado_filamento`, guardada en `filename` (con extensión)."""
+    _figura_malla(lambda ax: dibujar_estado_filamento(ax, estado, filamento, atom_size, banda, filas_visibles), voltaje, filename, dpi, tiempo=tiempo)
+
+
+def RepresentateProbabilidad(probabilidad: np.ndarray, estado: np.ndarray, voltaje: float, filename: str | None, filamento: np.ndarray | None = None,
+                             norm=None, atom_size: float = 0.25e-9, banda: tuple | None = None, filas_visibles: tuple | None = None, dpi: int = 300, tiempo: float | None = None) -> None:
+    """Figura de `dibujar_probabilidad`, guardada en `filename` (con extensión)."""
+    _figura_malla(lambda ax: dibujar_probabilidad(ax, probabilidad, estado, filamento, norm, atom_size, banda, filas_visibles),
+                  voltaje, filename, dpi, "Generation probability per step", tiempo)
+
+
+def RepresentateTemperatura(temperatura, estado: np.ndarray, voltaje: float, filename: str | None, filamento: np.ndarray | None = None,
+                            norm=None, atom_size: float = 0.25e-9, banda: tuple | None = None, filas_visibles: tuple | None = None, dpi: int = 300, tiempo: float | None = None) -> None:
+    """Figura de `dibujar_temperatura`, guardada en `filename` (con extensión)."""
+    _figura_malla(lambda ax: dibujar_temperatura(ax, temperatura, estado, filamento, norm, atom_size, banda, filas_visibles),
+                  voltaje, filename, dpi, "Temperature (K)", tiempo)
 
 
 # ---------------------------------------------------------------------------

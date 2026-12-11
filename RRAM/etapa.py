@@ -139,7 +139,10 @@ class Etapa:
             con_t_ef=self.CON_T_EF,
             series_extra=self.SERIES_EXTRA,
         )
-        self.grabador = GrabadorEstados(self.rutas["data_simulation_path"], self.FASE, num_simulation, cada_estados)
+        self.grabador = GrabadorEstados(
+            self.rutas["data_simulation_path"], self.FASE, num_simulation, cada_estados,
+            extremos_tramos=sim_ctes.guardar_extremos_tramos,
+        )
         # Topología de los filamentos: se reanaliza solo cuando el estado cambia
         self.cache_topologia = CacheTopologia(CF_ranges)
         self.acumulador_tiempo = AcumuladorTiempo(params.paso_temporal)
@@ -200,7 +203,7 @@ class Etapa:
                     T_electrodo_paso,
                     **self.series_extra(ctx),
                 )
-                self.grabador.paso(k, self.estado_a_guardar)
+                self.grabador.paso(k, self.estado_a_guardar, segmento=self.controller.segmento_activo)
         return self._cerrar(k)
 
     def _cerrar(self, k: int) -> EstadoFase:

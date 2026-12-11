@@ -391,6 +391,11 @@ class VoltageController:
             self._informe_enganche()
         return V
 
+    @property
+    def segmento_activo(self) -> int:
+        """Índice del segmento que ha dado el voltaje del último `next` (el tramo del paso en curso)."""
+        return self._idx
+
     def estado(self) -> dict:
         """Estado JSON-serializable de la etapa para metadata y phase_state."""
         trans = [{"segmento": t.segmento, "k": t.k, "V": float(t.V), "condicion": t.condicion} for t in self.transiciones]

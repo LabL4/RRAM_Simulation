@@ -132,6 +132,44 @@ def test_eventos_e_indice_de_pasos_guardados():
         assert g0.pasos_guardados == [], "--sin-estados también anula los eventos"
 
 
+def _tramos(cada, extremos, segmentos, cierre=None):
+    """Simula un bucle de etapa: `segmentos[k]` es el tramo del paso k. Devuelve los pasos guardados y sus contenidos."""
+    with tempfile.TemporaryDirectory() as d:
+        g = GrabadorEstados(Path(d), "pp_set", 1, cada=cada, extremos_tramos=extremos)
+        estado = np.zeros((2, 2), dtype=np.int8)
+        for k, seg in enumerate(segmentos):
+            estado[0, 0] = k % 100           # se modifica en sitio: la copia del paso previo debe sobrevivir
+            g.paso(k, lambda: {"actual_state": estado}, segmento=seg)
+        if cierre is not None:
+            g.cerrar(cierre, lambda: {"actual_state": estado})
+        valores = {k: int(np.load(Path(d) / f"Estado_pp_set_sim_1_paso_{k}.npz")["actual_state"][0, 0]) for k in g.pasos_guardados}
+        return g.pasos_guardados, valores
+
+
+def test_extremos_de_tramos_en_tren_de_pulsos():
+    segs = [0] * 5 + [1] * 5 + [2] * 5 + [3] * 5          # cuatro tramos de 5 pasos
+    pasos, valores = _tramos(cada=100, extremos=True, segmentos=segs, cierre=20)
+    assert sorted(set(pasos) - {20}) == [0, 4, 5, 9, 10, 14, 15, 19], pasos
+    assert all(valores[k] == k for k in (4, 9, 14, 19)), "el final de cada tramo guarda su propio estado, no el del paso siguiente"
+
+
+def test_extremos_combinados_con_cadencia_sin_duplicar():
+    segs = [0] * 10 + [1] * 10
+    pasos, _ = _tramos(cada=5, extremos=True, segmentos=segs)
+    assert len(pasos) == len(set(pasos)), "ningún paso se guarda dos veces"
+    assert sorted(pasos) == [0, 5, 9, 10, 15], pasos     # el 19 lo guarda cerrar (no se llama aquí)
+
+
+def test_extremos_desactivados_solo_cadencia():
+    pasos, _ = _tramos(cada=5, extremos=False, segmentos=[0] * 10 + [1] * 10)
+    assert pasos == [0, 5, 10, 15]
+
+
+def test_extremos_con_cada_cero_no_guarda_nada():
+    pasos, _ = _tramos(cada=0, extremos=True, segmentos=[0] * 3 + [1] * 3, cierre=6)
+    assert pasos == []
+
+
 if __name__ == "__main__":
     fallos = 0
     for nombre, f in list(globals().items()):

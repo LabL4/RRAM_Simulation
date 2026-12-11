@@ -104,6 +104,8 @@ class SimulationConstants:
     # Δt de la probabilidad de generación del SET (PP_set y SP_set):
     # True (defecto) → tiempo efectivo acumulado t_ef = n·dt (AcumuladorTiempo); False → paso_temporal fijo.
     generacion_t_acumulado: bool = True
+    # True → se guarda también el primer y el último paso de cada tramo del protocolo de voltaje.
+    guardar_extremos_tramos: bool = True
 
     def __post_init__(self):
         from .Generation import NEIGHBOR_MODES
@@ -111,6 +113,8 @@ class SimulationConstants:
         for clave in ("neighbor_mode_pp_set", "neighbor_mode_sp_set"):
             if getattr(self, clave) not in NEIGHBOR_MODES:
                 raise ValueError(f"{clave} debe ser uno de {NEIGHBOR_MODES}, recibido {getattr(self, clave)!r}")
+        if not isinstance(self.guardar_extremos_tramos, bool):
+            raise ValueError(f"guardar_extremos_tramos debe ser True o False, recibido {self.guardar_extremos_tramos!r}")
         if not isinstance(self.generacion_t_acumulado, bool):
             raise ValueError(f"generacion_t_acumulado debe ser True o False, recibido {self.generacion_t_acumulado!r}")
         for clave in ("umbral_caida_temperatura", "umbral_caida_electrodo"):

@@ -68,7 +68,7 @@ ELECTRICAL_DEFAULTS = {
 # ============================================================================
 THERMAL_DEFAULTS = {
     "init_temp": 300.0,
-    "r_termica_no_percola": 50000,
+    "r_termica_no_percola": 10000,
     "conductividad_termica_dielectrico": 0.49,
     "conductividad_termica_CF": 5.0,
     "conductividad_termica_aislante": 0.000001,
@@ -115,6 +115,9 @@ SET_RESET_DEFAULTS = {
     "ocupacion_max_sp_set": 0.45,
     # Cada cuántos pasos se guarda el estado intermedio (matrices) en las cuatro etapas.
     "pasos_guardar_estado": 10,
+    # True → además de la cadencia, se guarda el primer y el último paso de cada tramo (segmento) del
+    # protocolo de voltaje: en un tren de pulsos, el inicio y el final de cada parte ON y OFF.
+    "guardar_extremos_tramos": True,
     "factor_vecinos_pp_set": 1.0,
     "factor_libre_pp_set": 1.0,
     "factor_vecinos_sp_set": 1.0,

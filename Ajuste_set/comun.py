@@ -24,6 +24,7 @@ HISTORIAL_CSV = DIR_AJUSTE / "historial.csv"
 
 # ── Experimento ──────────────────────────────────────────────────────────
 V_SET = 0.5            # V
+V_RESET = -0.5         # V: solo ciclos de la campaña 1 (reset = −set), meas_0..97
 RAMP_US = 1000         # periodo completo [µs]
 PASOS_ON = 500         # con paso_temporal = 1e-6 s, pasos = µs
 PASOS_OFF = 500
@@ -94,6 +95,11 @@ def promediar_en_malla(t_sim, x_sim, t_malla, ancho):
 def pulso_de(t):
     """Índice de pulso (0-based) del instante t."""
     return np.floor(np.asarray(t) / PERIODO_S + 1e-9).astype(int)
+
+
+def paso_fin_on(pulso: int) -> int:
+    """Último paso con tensión del pulso (1-based): 499, 1499... El siguiente es ya el primero a 0 V."""
+    return (pulso - 1) * (PASOS_ON + PASOS_OFF) + PASOS_ON - 1
 
 
 def i_on_por_pulso(t, V, I):

@@ -1,0 +1,29 @@
+\babel@toc {spanish}{}\relax 
+\contentsline {section}{\numberline {1}Efecto de cada parámetro en la curva $I$--$t$}{2}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Objetivo y medida de referencia}{2}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}Método}{2}{subsection.1.2}%
+\contentsline {subsubsection}{\numberline {1.2.1}Punto base y barridos}{2}{subsubsection.1.2.1}%
+\contentsline {subsubsection}{\numberline {1.2.2}Curvas contadas desde la percolación}{3}{subsubsection.1.2.2}%
+\contentsline {subsubsection}{\numberline {1.2.3}Métricas}{3}{subsubsection.1.2.3}%
+\contentsline {subsubsection}{\numberline {1.2.4}Comprobaciones}{3}{subsubsection.1.2.4}%
+\contentsline {subsection}{\numberline {1.3}Cómo crece el filamento después de percolar}{4}{subsection.1.3}%
+\contentsline {subsection}{\numberline {1.4}Parámetros de generación: $E_a$ y $\gamma $}{7}{subsection.1.4}%
+\contentsline {subsubsection}{\numberline {1.4.1}La media y cada semilla}{9}{subsubsection.1.4.1}%
+\contentsline {subsubsection}{\numberline {1.4.2}Compensación entre $E_a$ y $\gamma $}{9}{subsubsection.1.4.2}%
+\contentsline {subsection}{\numberline {1.5}Conductividad de referencia $\sigma _0$}{10}{subsection.1.5}%
+\contentsline {subsection}{\numberline {1.6}Grosor de la banda}{12}{subsection.1.6}%
+\contentsline {subsection}{\numberline {1.7}Parámetros térmicos}{13}{subsection.1.7}%
+\contentsline {subsection}{\numberline {1.8}Qué se lleva a la sección 2}{13}{subsection.1.8}%
+\contentsline {section}{\numberline {2}Ajuste a la curva medida}{15}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Criterio y estrategia}{15}{subsection.2.1}%
+\contentsline {subsubsection}{\numberline {2.1.1}Por qué una franja inicial}{15}{subsubsection.2.1.1}%
+\contentsline {subsubsection}{\numberline {2.1.2}Métricas de la forma}{15}{subsubsection.2.1.2}%
+\contentsline {subsection}{\numberline {2.2}Pasos 1 y 2: corriente final y franja inicial}{15}{subsection.2.2}%
+\contentsline {subsubsection}{\numberline {2.2.1}Conductividad $\sigma _0$}{16}{subsubsection.2.2.1}%
+\contentsline {subsubsection}{\numberline {2.2.2}Ancho de la franja}{16}{subsubsection.2.2.2}%
+\contentsline {subsubsection}{\numberline {2.2.3}Densidad de la franja}{17}{subsubsection.2.2.3}%
+\contentsline {subsection}{\numberline {2.3}Paso 3: la pareja $E_a$--$\gamma $}{17}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}La corriente dentro de cada pulso}{18}{subsection.2.4}%
+\contentsline {subsection}{\numberline {2.5}Paso 3 repetido con el electrodo fijo}{19}{subsection.2.5}%
+\contentsline {subsection}{\numberline {2.6}Comprobación y configuración final}{20}{subsection.2.6}%
+\contentsline {subsection}{\numberline {2.7}Conclusiones y límites}{22}{subsection.2.7}%

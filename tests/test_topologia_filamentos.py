@@ -2,9 +2,10 @@
 Verificación de `RRAM.topologia_filamentos` (B1/B2 en PLAN_IMPLEMENTACION.md).
 
 Compara contra un oráculo independiente escrito con conjuntos y búsqueda en anchura en Python puro,
-que sigue literalmente las reglas del código original con networkx + A*:
-percolación, componentes que tocan los dos electrodos, poda de hojas fuera de las columnas de
-electrodo, existencia por contacto con el electrodo izquierdo y borrado de bandas no formadas.
+que sigue literalmente las reglas: percolación, componentes que tocan los dos electrodos, backbone
+(celdas por las que pasa un camino simple entre electrodos, con `networkx.biconnected_components`
+sobre el grafo con los nodos L y R y la arista L–R), existencia por contacto con el electrodo
+izquierdo y borrado de bandas no formadas.
 
 Ejecutar desde la raíz del repo:
     python3 tests/test_topologia_filamentos.py
@@ -14,6 +15,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
+import networkx as nx
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -43,11 +45,19 @@ def oraculo(estado, cf_ranges):
         cols = {c for _, c in comp}
         if 0 in cols and W - 1 in cols:
             validos |= comp
-    while True:
-        hojas = {n for n in validos if len(vecinos(n, validos)) == 1 and n[1] not in (0, W - 1)}
-        if not hojas:
-            break
-        validos -= hojas
+    if validos:
+        G = nx.Graph()
+        G.add_edge("L", "R")
+        for n in validos:
+            G.add_node(n)
+            for v in vecinos(n, validos):
+                G.add_edge(n, v)
+            if n[1] == 0:
+                G.add_edge("L", n)
+            if n[1] == W - 1:
+                G.add_edge("R", n)
+        bloque = next(b for b in nx.biconnected_components(G) if "L" in b and "R" in b)
+        validos = bloque - {"L", "R"}
     limpia = np.zeros((H, W), dtype=int)
     for i, j in validos:
         limpia[i, j] = 1
@@ -93,6 +103,36 @@ def test_poda_rama_muerta_y_conserva_contacto_con_electrodo():
     esperado[2, :] = 1
     esperado[3, 0] = 1
     assert t.percola and np.array_equal(t.matriz_limpia, esperado)
+
+
+def test_poda_lazo_colgante_unido_por_una_vacante():
+    e = np.zeros((7, 8), dtype=int)
+    e[3, :] = 1          # camino recto entre electrodos
+    e[2, 4] = 1          # única vacante que une el lazo al camino
+    e[0:2, 3:6] = 1      # bloque 2x3 con ciclos: sobrevivía a la poda de hojas
+    e[4, 2] = 1          # única vacante que une la escalera al camino
+    e[5:7, 2:4] = 1      # escalera de dos celdas de ancho colgando por debajo
+    t = analizar_topologia(e, [(0, 6)])
+    esperado = np.zeros((7, 8), dtype=int)
+    esperado[3, :] = 1
+    assert t.percola and np.array_equal(t.matriz_limpia, esperado)
+
+
+def test_conserva_lazo_entre_electrodos():
+    e = np.zeros((4, 6), dtype=int)
+    e[1, :] = 1
+    e[2, :] = 1          # dos caminos paralelos unidos: todo es backbone
+    e[0, 0] = 1          # contacto extra con el electrodo izquierdo: está en un ciclo con L
+    t = analizar_topologia(e, [(0, 3)])
+    assert np.array_equal(t.matriz_limpia, e)
+
+
+def test_conserva_derivacion_unida_por_dos_celdas_contiguas():
+    e = np.zeros((5, 8), dtype=int)
+    e[1, :] = 1
+    e[2:5, 3:5] = 1      # escalera unida al camino por (1,3) y (1,4): forma ciclo con él y lleva corriente
+    t = analizar_topologia(e, [(0, 4)])
+    assert np.array_equal(t.matriz_limpia, e)
 
 
 def test_filamento_asignado_por_su_contacto_izquierdo():

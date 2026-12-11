@@ -124,19 +124,28 @@ class GrabadorEstados:
     Estados intermedios de una etapa: cada `cada` pasos, en los pasos con un evento (percolación,
     creación o rotura de un filamento: `marcar_evento`) y, al cerrar, el último paso si no se guardó.
     `cada <= 0` desactiva todo el guardado (opción --sin-estados).
+
+    Con `extremos_tramos=True` se guardan además el primer y el último paso de cada tramo del
+    protocolo de voltaje (el índice de segmento que la fase pasa a `paso`). El final de un tramo solo
+    se sabe en el paso siguiente (un segmento puede acabar por una condición sobre las medidas), así
+    que se guarda una copia del estado de cada paso no guardado y se escribe si resulta ser el último
+    de su tramo.
     `pasos_guardados` es el índice de lo guardado; acaba en la metadata.
 
     Los nombres de fichero y las claves son los de siempre (`guardar_estado_intermedio`); cada
     matriz se guarda con el tipo compacto de `TIPOS_ESTADO`.
     """
 
-    def __init__(self, ruta_destino: Path, etapa: str, num_simulation: int, cada: int):
+    def __init__(self, ruta_destino: Path, etapa: str, num_simulation: int, cada: int, extremos_tramos: bool = False):
         self.ruta_destino = Path(ruta_destino)
         self.etapa = etapa
         self.num_simulation = num_simulation
         self.cada = int(cada)
+        self.extremos_tramos = bool(extremos_tramos)
         self.pasos_guardados: list = []
         self._evento = False
+        self._segmento = None          # tramo del paso anterior
+        self._previo = None            # (k, matrices) del paso anterior si no se guardó
 
     @property
     def guardados(self) -> int:
@@ -149,14 +158,38 @@ class GrabadorEstados:
         """El paso en curso tiene un evento: se guardará al final del paso aunque no toque por cadencia."""
         self._evento = True
 
-    def paso(self, k: int, contenido: Callable[[], dict]) -> None:
-        """Guarda el estado del paso `k` si toca o si hubo un evento. `contenido` solo se evalúa si se guarda."""
-        if self.toca(k) or (self.cada > 0 and self._evento):
+    def paso(self, k: int, contenido: Callable[[], dict], segmento: Optional[int] = None) -> None:
+        """
+        Guarda el estado del paso `k` si toca, si hubo un evento o, con `extremos_tramos`, si el paso
+        empieza un tramo (`segmento` distinto del anterior); en ese caso guarda también el último paso
+        del tramo anterior. Sin `extremos_tramos`, `contenido` solo se evalúa si se guarda.
+        """
+        guardar = self.toca(k) or (self.cada > 0 and self._evento)
+        extremos = self.extremos_tramos and self.cada > 0 and segmento is not None
+        if extremos:
+            if segmento != self._segmento:
+                self._volcar_previo()                 # último paso del tramo anterior
+                guardar = True                        # primer paso de este tramo
+            self._segmento = segmento
+        if guardar:
             self._guardar(k, contenido())
+            self._previo = None
+        elif extremos:
+            self._previo = (int(k), _copiar(contenido()))
         self._evento = False
 
+    def _volcar_previo(self) -> None:
+        if self._previo is not None and self._previo[0] not in self.pasos_guardados:
+            self._guardar(*self._previo)
+        self._previo = None
+
     def cerrar(self, k: int, contenido: Callable[[], dict]) -> None:
-        """Estado final: se guarda si el último `k` no cayó en la cadencia (si cayó, ya está guardado)."""
+        """
+        Estado final: se guarda si el último `k` no cayó en la cadencia (si cayó, ya está guardado).
+        Con `extremos_tramos`, antes se guarda el último paso del último tramo si estaba pendiente.
+        """
+        if self.extremos_tramos:
+            self._volcar_previo()
         if self.cada > 0 and not self.toca(k) and k not in self.pasos_guardados:
             self._guardar(k, contenido())
 
@@ -165,6 +198,11 @@ class GrabadorEstados:
             ruta_destino=self.ruta_destino, etapa=self.etapa, num_simulation=self.num_simulation, k=k, **compactar(matrices)
         )
         self.pasos_guardados.append(int(k))
+
+
+def _copiar(matrices: dict) -> dict:
+    """Copia de los arrays: el estado del paso puede cambiar antes de saber si hay que guardarlo."""
+    return {clave: (np.array(v, copy=True) if isinstance(v, np.ndarray) else v) for clave, v in matrices.items()}
 
 
 # ---------------------------------------------------------------------------
